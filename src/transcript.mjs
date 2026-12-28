@@ -129,6 +129,19 @@ export function lastActivity(file) {
 // Everything `list` shows, by reading the file once. A cheap text test skips the lines that cannot
 // matter (tool results, the bulk of a session) before any JSON is parsed. With `stopAtPrompt` it
 // stops at the first prompt, which is all `tidy` needs to know a session is not empty.
+const isUserLine = (line) => line.includes('"type":"user"') && !(line.length > 4096 && line.includes('"type":"tool_result"'));
+
+export function firstPrompts(file, n) {
+  const prompts = [];
+  forEachLine(file, (line) => {
+    if (!isUserLine(line)) return undefined;
+    const p = promptOf(tryParse(line));
+    if (p) prompts.push({ kind: p.kind, text: oneLine(p.text, 120) });
+    return prompts.length < n;
+  });
+  return prompts;
+}
+
 export function scanTranscript(file, { stopAtPrompt = false } = {}) {
   const info = { prompts: 0, firstPrompt: "", hasAssistant: false, titles: {}, cwd: "", branch: "", started: "", readable: true };
   let headLines = 0;
@@ -136,8 +149,7 @@ export function scanTranscript(file, { stopAtPrompt = false } = {}) {
     if (line.includes('"isSidechain":true')) return undefined;
     const wantHead = headLines < 80 && !(info.cwd && info.started);
     const isTitle = line.includes('-title"') || line.includes('"type":"summary"');
-    const isUser = line.includes('"type":"user"') && !(line.length > 4096 && line.includes('"type":"tool_result"'));
-    if (!(wantHead || isTitle || isUser)) {
+    if (!(wantHead || isTitle || isUserLine(line))) {
       if (line.includes('"type":"assistant"')) info.hasAssistant = true;
       return undefined;
     }

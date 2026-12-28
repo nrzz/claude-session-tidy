@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { DAY, NOW, run, runCli, session, snapshot, world } from "./helpers.mjs";
+import { DAY, NOW, Transcript, run, runCli, session, snapshot, world } from "./helpers.mjs";
 
 const ID_A = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
 const ID_B = "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb";
@@ -63,6 +63,7 @@ test("show --json returns complete JSON document with required schema", async ()
   assert.equal(doc.id, ID_A);
   assert.equal(doc.title, "Add discount code input");
   assert.equal(doc.prompts, 4);
+  assert.ok(!("firstPrompts" in doc));
   assert.ok(typeof doc.firstActivity === "string" && doc.firstActivity.length > 0);
   assert.ok(typeof doc.lastActivity === "string" && doc.lastActivity.length > 0);
   assert.equal(typeof doc.size.total, "number");
@@ -87,6 +88,65 @@ test("show --json returns complete JSON document with required schema", async ()
   assert.ok(companionDir);
   assert.equal(companionDir.kind, "dir");
   assert.equal(companionDir.count, 4);
+});
+
+test("show --prompts previews typed prompts from the newest copy and preserves files", async () => {
+  const w = world("show-prompts");
+  session(w, { id: ID_A, project: "old", ageDays: 4, prompt: "Older copy" });
+  const t = new Transcript({ id: ID_A, cwd: w.project("new") });
+  t.prompt("Check\n\x1b[31mcheckout\x1b[0m");
+  t.run("Bash", { command: "ls" }, "tool output");
+  t.systemReminder("injected context");
+  t.command("compact");
+  t.commandOutput("command output");
+  t.bashInput("git status");
+  t.bashOutput("branch");
+  t.interrupt();
+  t.image();
+  t.prompt("x".repeat(130));
+  t.write(w.claude, { mtime: NOW });
+  const before = snapshot(w.claude);
+  const expected = [
+    { kind: "prompt", text: "Check checkout" },
+    { kind: "command", text: "/compact" },
+    { kind: "bash", text: "! git status" },
+    { kind: "prompt", text: "(image)" },
+    { kind: "prompt", text: "x".repeat(119) + "…" },
+  ];
+  for (const n of [3, 5, 8]) {
+    const args = ["show", ID_A, "--prompts", String(n)];
+    const preview = expected.slice(0, n);
+    const textResult = await run(args, w);
+    assert.equal(textResult.code, 0, textResult.all);
+    assert.match(textResult.out, new RegExp(`Prompts    first ${preview.length} of 5`));
+    assert.ok(textResult.out.indexOf("Cleanup") < textResult.out.indexOf("Prompts    first"));
+    assert.ok(textResult.out.indexOf("Prompts    first") < textResult.out.indexOf("Files"));
+    for (const [i, p] of preview.entries()) assert.ok(textResult.out.includes(`  ${i + 1}  ${p.text}`));
+    const jsonResult = await run([...args, "--json"], w);
+    assert.equal(jsonResult.code, 0, jsonResult.all);
+    const doc = JSON.parse(jsonResult.out);
+    assert.equal(doc.prompts, 5);
+    assert.deepEqual(doc.firstPrompts, preview);
+  }
+  assert.deepEqual(snapshot(w.claude), before);
+});
+
+test("show --prompts handles empty sessions and invalid counts", async () => {
+  const w = world("show-prompts-empty");
+  session(w, { id: ID_A, prompts: 0 });
+  const args = ["show", ID_A, "--prompts=2"];
+  assert.match((await run(args, w)).out, /\nPrompts    none\nFiles\n/);
+  const doc = JSON.parse((await run([...args, "--json"], w)).out);
+  assert.equal(doc.prompts, 0);
+  assert.deepEqual(doc.firstPrompts, []);
+  for (const bad of ["0", "-1", "two", "1.5", ""]) {
+    const res = await run(["show", ID_A, "--prompts", bad], w);
+    assert.equal(res.code, 1);
+    assert.match(res.err, /--prompts needs a whole number, 1 or more\./);
+  }
+  const missing = await run(["show", ID_A, "--prompts"], w);
+  assert.equal(missing.code, 1);
+  assert.match(missing.err, /--prompts needs a value\./);
 });
 
 test("show displays kept status with since and refreshDue", async () => {

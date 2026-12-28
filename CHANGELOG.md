@@ -4,6 +4,8 @@ All notable changes to claude-session-tidy are written here. The format follows 
 
 ## [Unreleased]
 
+- `show <id> --prompts <n>` previews the first prompts in a session. With `--json` it adds `firstPrompts` and keeps `prompts` as the total count.
+
 ## [1.6.1] - 2026-12-25
 
 - `/session-tidy:list` works where Claude Code finds no Git Bash on Windows. The skill pre-approved its command for the Bash tool only, so where the line goes to the PowerShell tool it was refused (`Shell command permission check failed for pattern ...`) and nothing reached the model. It now pre-approves the same `list` command for the PowerShell tool too; `delete` and `keep` still ask.

@@ -13,6 +13,7 @@ import {
 } from "./render.mjs";
 import { allCompanions, findSessions, makeStore, projectName, renameSession, resolveIds, shortIds, sized } from "./sessions.mjs";
 import { ACTIVE_MS, findCandidates } from "./tidy.mjs";
+import { firstPrompts } from "./transcript.mjs";
 import { deleteSessions, emptyTrash, listTrash, restoreSession } from "./trash.mjs";
 import { DAY, UserError, cmp, fail, isoOf, localDay, localStamp, makeColors, measure, plural, statOf } from "./util.mjs";
 import { REPO_URL, VERSION } from "./version.mjs";
@@ -23,7 +24,7 @@ import { REPO_URL, VERSION } from "./version.mjs";
 
 export const COMMANDS = {
   list: { run: cmdList, bool: ["all", "json", "markdown", "kept"], value: ["project", "sort", "limit", "due", "title", "since", "idle"] },
-  show: { run: cmdShow, bool: ["json"], value: [] },
+  show: { run: cmdShow, bool: ["json"], value: ["prompts"] },
   rename: { run: cmdRename, bool: ["dry-run", "json"], value: [] },
   delete: { run: cmdDelete, bool: ["dry-run", "json"], value: [] },
   restore: { run: cmdRestore, bool: ["dry-run", "json"], value: [] },
@@ -203,6 +204,7 @@ async function cmdShow(args, ctx) {
   const { env, now } = ctx;
   if (!args._.length) fail("Which session? Give its id (claude-session-tidy list shows them).");
   if (args._.length > 1) fail("show takes one session at a time.");
+  const promptLimit = args.prompts === undefined ? undefined : wholeNumber(args.prompts, "--prompts");
 
   const ref = args._[0];
   const resolved = resolveIds(env, [ref])[0];
@@ -338,6 +340,7 @@ async function cmdShow(args, ctx) {
     lastActivity: isoOf(primary.lastActiveMs),
     lastActiveMs: primary.lastActiveMs,
     prompts: primary.prompts ?? 0,
+    firstPrompts: promptLimit === undefined ? undefined : firstPrompts(primary.file, promptLimit),
     size: sizeObj,
     sizeBreakdown,
     kept: keptObj,
@@ -354,6 +357,7 @@ async function cmdShow(args, ctx) {
       firstActivity: model.firstActivity,
       lastActivity: model.lastActivity,
       prompts: model.prompts,
+      firstPrompts: model.firstPrompts,
       size: sizeObj,
       kept: {
         kept: isKept,
@@ -559,7 +563,7 @@ const helpText = (c) => `${c.bold("claude-session-tidy")} ${VERSION}: list, dele
 
 ${c.bold("Look")}
   claude-session-tidy list [--all | --project <dir>] [--sort age|size|prompts] [--due <days>] [--title <text>] [--since <days>] [--idle <days>] [--kept] [--limit <n>] [--json | --markdown]
-  claude-session-tidy show <id> [--json]                       everything list knows about one session, with its files
+  claude-session-tidy show <id> [--prompts <n>] [--json]       everything list knows about one session, with its files
   claude-session-tidy rename <id> <title> [--dry-run] [--json] set a session's title
 
 ${c.bold("Delete, with a way back")}

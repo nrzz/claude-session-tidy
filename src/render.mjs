@@ -297,7 +297,12 @@ export function renderShow(m, { color: c = {} }) {
   }
   lines.push(`Cleanup    ${cleanupText}`);
 
-  // Line 7: Files
+  if (m.firstPrompts) {
+    const count = m.firstPrompts.length;
+    lines.push(count ? `Prompts    first ${count} of ${m.prompts}` : "Prompts    none");
+    m.firstPrompts.forEach((p, i) => lines.push(`  ${i + 1}  ${p.text}`));
+  }
+
   lines.push("Files");
   for (const f of m.files) {
     if (f.kind === "dir") {

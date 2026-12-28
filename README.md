@@ -62,7 +62,7 @@ Then type `/session-tidy:list`. It lists the current project's 15 newest session
 
 ```text
 claude-session-tidy list [--all | --project <dir>] [--sort age|size|prompts] [--due <days>] [--title <text>] [--since <days>] [--idle <days>] [--kept] [--limit <n>] [--json | --markdown]
-claude-session-tidy show <id> [--json]
+claude-session-tidy show <id> [--prompts <n>] [--json]
 claude-session-tidy rename <id> <title> [--dry-run] [--json]
 claude-session-tidy delete <id...> [--dry-run] [--json]
 claude-session-tidy restore [<id>] [--dry-run] [--json]
@@ -122,6 +122,8 @@ Files
 ```
 
 `show` prints everything `list` knows about one session, together with the list of files and folders that belong to it (the ones `delete` would move), each with its file count or size. `<id>` is a session id or an unambiguous prefix. `--json` gives one document (`{ ok, id, title, project, firstActivity, lastActivity, prompts, size, kept, sweep, files }`).
+
+Add `--prompts 3` to preview the first three prompts from the newest copy before deciding what to keep or delete. Choose any positive whole number. Each prompt fits on one line of up to 120 characters. With `--json`, the preview appears in `firstPrompts` as a list of `{ kind, text }` objects and `prompts` stays the total count.
 
 ### rename
 
